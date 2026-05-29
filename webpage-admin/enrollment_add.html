@@ -1,0 +1,241 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin — Enroll a Student</title>
+  <link rel="stylesheet" href="admin-styles.css">
+</head>
+<body>
+  <header class="admin-header" role="banner">
+    <div class="header-inner">
+      <div class="logo" aria-hidden="true">U</div>
+      <div class="header-title">
+        <div class="main-title">Callister University Enrollment System</div>
+        <div class="subtitle">ENROLLMENT MANAGEMENT </div>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <h1>Enroll a Student</h1>
+    <div class="nav">
+      <a href="student_add.html">Student</a>
+      <a href="enrollment_add.html">Enrollment</a>
+      <a href="program_add.html">Program</a>
+      <a href="subject_add.html">Subject</a>
+    </div>
+    <form id="studentForm">
+      <label>Student ID</label>
+      <input
+        type="text"
+        name="studentId"
+        placeholder="Student ID must follow format: 2024-100xxxx (e.g. 2024-1001234)"
+        pattern="2024-100[0-9]{4}"
+        required
+      >
+
+      <label>First Name</label>
+      <input
+        type="text"
+        name="firstName"
+        required
+      >
+
+      <label>Middle Name</label>
+      <input
+        type="text"
+        name="middleName"
+      >
+
+      <label>Last Name</label>
+      <input
+        type="text"
+        name="lastName"
+        required
+      >
+
+      <label>Age</label>
+      <select name="age" id="age" required></select>
+
+      <label>Program Code</label>
+      <select name="programCode" id="programCode" required>
+        <option value="">Loading programs...</option>
+      </select>
+
+      <label>Subject Code (optional)</label>
+      <select name="subjectCode" id="subjectCode">
+        <option value="">Select a program first (optional)</option>
+      </select>
+
+      <div class="row">
+        <div class="col">
+          <label>Semester</label>
+          <select name="semester" id="semester" required>
+            <option value="1st Semester">1st Semester</option>
+            <option value="2nd Semester">2nd Semester</option>
+            <option value="3rd Semester">3rd Semester</option>
+          </select>
+        </div>
+        <div class="col">
+          <label>School Year</label>
+          <select name="schoolYear" id="schoolYear" required>
+            <option value="2023-2024">2023-2024</option>
+            <option value="2024-2025">2024-2025</option>
+            <option value="2025-2026">2025-2026</option>
+            <option value="2026-2027">2026-2027</option>
+            <option value="2027-2028">2027-2028</option>
+            <option value="2028-2029">2028-2029</option>
+            <option value="2029-2030">2029-2030</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <button class="btn" type="submit">
+          Save Enrollment
+        </button>
+      </div>
+    </form>
+    <div id="msg" class="msg"></div>
+  </div>
+  <script>
+    (function(){
+      const ageSelect = document.getElementById('age');
+      const minAge = 15, maxAge = 60;
+      for(let a = minAge; a <= maxAge; a++){
+        const opt = document.createElement('option');
+        opt.value = a;
+        opt.textContent = a;
+        ageSelect.appendChild(opt);
+      }
+
+      let allSubjects = [];
+
+      async function loadLookups(){
+        try{
+          const [pRes, sRes] = await Promise.all([fetch('/programs'), fetch('/subjects')]);
+          const programs = pRes.ok ? await pRes.json() : [];
+          allSubjects = sRes.ok ? await sRes.json() : [];
+
+          const pSel = document.getElementById('programCode');
+          pSel.innerHTML = '<option value="">-- Select program --</option>';
+          programs.forEach(p=>{
+            let code = (p.programCode || '').toString().toUpperCase().trim();
+            if(!code && p.programName){
+              const m = (p.programName || '').match(/^([A-Za-z]{2,4})\s*[-–—:]/);
+              if(m) code = m[1].toUpperCase();
+            }
+            const label = code || (p.programName || '').slice(0,40);
+            const opt = document.createElement('option');
+            opt.value = code;
+            opt.textContent = label;
+            pSel.appendChild(opt);
+          });
+
+          pSel.addEventListener('change', ()=> populateSubjects(pSel.value));
+        } catch (err){
+          console.error('Lookup load error', err);
+        }
+      }
+
+      function populateSubjects(programCode){
+          const sSel = document.getElementById('subjectCode');
+          sSel.innerHTML = '';
+          if(!programCode){
+            sSel.innerHTML = '<option value="">Select a program first</option>';
+            return;
+          }
+          const prog = (programCode||'').toString().toUpperCase().trim();
+          const progSuffix = prog.slice(-2);
+          const filtered = allSubjects.filter(s => {
+            // determine subject's program code from subject record or subjectCode prefix
+            let sp = (s.programCode || '').toString().toUpperCase().trim();
+            if(!sp && s.subjectCode){
+              const mm = s.subjectCode.toString().toUpperCase().match(/^([A-Z]+)-/);
+              if(mm) sp = mm[1];
+            }
+            return sp === prog || sp === progSuffix;
+          });
+        if(filtered.length === 0){
+          sSel.innerHTML = '<option value="">No subjects for this program</option>';
+          return;
+        }
+        sSel.innerHTML = '<option value="">-- Select subject --</option>';
+        filtered.forEach(s=>{
+          const opt = document.createElement('option');
+          opt.value = (s.subjectCode || '').toString().toUpperCase();
+          opt.textContent = opt.value + ' — ' + (s.subjectName || '');
+          sSel.appendChild(opt);
+        });
+      }
+
+      loadLookups();
+    })();
+
+    document.getElementById('studentForm')
+    .addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target;
+      const studentIdPattern = /^2024-100\d{4}$/;
+
+      if (!studentIdPattern.test(f.studentId.value.trim())) {
+        const msg = document.getElementById('msg');
+        msg.textContent = 'Student ID must follow format: 2024-100xxxx (e.g. 2024-1001234)';
+        msg.className = 'msg error';
+        msg.style.display = 'block';
+        return;
+      }
+
+      const data = {
+        studentId: f.studentId.value.trim(),
+        firstName: f.firstName.value.trim(),
+        middleName: f.middleName.value.trim(),
+        lastName: f.lastName.value.trim(),
+        age: Number(f.age.value),
+        programCode: f.programCode.value.trim().toUpperCase(),
+        subjectCode: f.subjectCode.value ? f.subjectCode.value.trim().toUpperCase() : undefined,
+        semester: f.semester.value.trim(),
+        schoolYear: f.schoolYear.value.trim()
+      };
+
+      try {
+        const res = await fetch('/enrollments', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+
+          body: JSON.stringify(data)
+        });
+
+        const json = await res.json();
+        const msg = document.getElementById('msg');
+
+        if (res.ok) {
+          msg.textContent = 'Student saved successfully.';
+          msg.className = 'msg success';
+          msg.style.display = 'block';
+          f.reset();
+        }
+
+        else {
+          msg.textContent =
+            json && json.message
+            ? json.message
+            : 'Error saving student';
+          msg.className = 'msg error';
+          msg.style.display = 'block';
+        }
+
+      }
+
+      catch (err) {
+        const msg = document.getElementById('msg');
+        msg.textContent = 'Network error';
+        msg.className = 'msg error';
+        msg.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin — Add Subject</title>
+  <link rel="stylesheet" href="admin-styles.css">
+</head>
+<body>
+  <header class="admin-header" role="banner">
+    <div class="header-inner">
+      <div class="logo" aria-hidden="true">U</div>
+      <div class="header-title">
+        <div class="main-title">Callister University Enrollment System</div>
+        <div class="subtitle">SUBJECT MANAGEMENT</div>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <h1>Add Subject</h1>
+    <div class="nav">
+      <a href="student_add.html">Student</a>
+      <a href="enrollment_add.html">Enrollment</a>
+      <a href="program_add.html">Program</a>
+      <a href="subject_add.html">Subject</a>
+    </div>
+
+    <form id="subjectForm">
+      <label>Program Code (required)</label>
+      <input type="text" name="programCode" id="programCode" placeholder="BSIT" required>
+
+      <label>Subject Code (required)</label>
+      <input type="text" name="subjectCode" id="subjectCode" required>
+
+      <label>Subject Name (required)</label>
+      <input type="text" name="subjectName" id="subjectName" required>
+
+      <label>Units (integer, 3 - 12)</label>
+      <input type="number" name="units" id="units" min="3" max="12" step="1" required>
+
+      <div class="row">
+        <button class="btn" type="submit">Save Subject</button>
+      </div>
+    </form>
+
+    <div id="msg" class="msg"></div>
+  </div>
+  <hr>
+  <div class="container">
+    <h2>Find / Delete Subject</h2>
+    <form id="lookupSubForm">
+      <label>Subject Code</label>
+      <input type="text" name="subjectCode" placeholder="IT-101" required>
+      <div class="row">
+        <button class="btn" type="submit">Lookup Subject</button>
+      </div>
+    </form>
+    <div id="subInfo" style="display:none;margin-top:1rem;">
+      <p id="subDetails"></p>
+      <div style="margin-top:12px">
+        <button id="deleteSubBtn" class="btn" type="button" style="background:#c0392b">Delete Subject</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('subjectForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target;
+      const programCodeVal = f.programCode.value.trim().toUpperCase();
+      const subjectCodeVal = f.subjectCode.value.trim().toUpperCase();
+      const programSuffix = programCodeVal.slice(-2);
+      const msgElem = document.getElementById('msg');
+      if (!subjectCodeVal.startsWith(programSuffix + '-')){
+        msgElem.textContent = `Subject code must start with ${programSuffix}-`;
+        msgElem.className = 'msg error';
+        msgElem.style.display = 'block';
+        return;
+      }
+      const data = {
+        programCode: programCodeVal,
+        subjectCode: subjectCodeVal,
+        subjectName: f.subjectName.value.trim(),
+        units: f.units.value ? Number(f.units.value) : undefined
+      };
+      try{
+        const res = await fetch('/subjects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        const json = await res.json();
+        const msg=document.getElementById('msg');
+        if(res.ok){ msg.textContent='Subject saved.'; msg.className='msg success'; msg.style.display='block'; f.reset(); }
+        else{ msg.textContent=json && json.message ? json.message : 'Error saving subject'; msg.className='msg error'; msg.style.display='block'; }
+      }catch(err){ const msg=document.getElementById('msg'); msg.textContent='Network error'; msg.className='msg error'; msg.style.display='block'; }
+    });
+
+    // Lookup and delete subject handlers
+    document.getElementById('lookupSubForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const code = (e.target.subjectCode.value || '').trim().toUpperCase();
+      if(!code) return;
+      const info = document.getElementById('subInfo');
+      const details = document.getElementById('subDetails');
+      try{
+        const res = await fetch(`/subjects/${encodeURIComponent(code)}`);
+        if(res.ok){ const json = await res.json(); details.textContent = `${json.subjectCode} — ${json.subjectName} (Program: ${json.programCode}) Units: ${json.units}`; info.style.display = 'block';
+          document.getElementById('deleteSubBtn').onclick = async ()=>{
+            if(!confirm('Delete this subject and remove it from all students and enrollments? This cannot be undone.')) return;
+            try{
+              const dres = await fetch(`/subjects/${encodeURIComponent(code)}`, { method: 'DELETE' });
+              if(dres.ok){ alert('Subject deleted'); info.style.display='none'; }
+              else { let body; try{ body = await dres.json(); } catch { body = await dres.text(); } const msg = body && body.message ? body.message : (typeof body === 'string' ? body : 'Delete failed'); alert(msg); }
+            } catch (e){ console.error('Delete subject failed', e); alert('Network error'); }
+          };
+        } else {
+          let body; try{ body = await res.json(); } catch { body = await res.text(); }
+          const msg = body && body.message ? body.message : 'Subject not found'; details.textContent = msg; info.style.display = 'block';
+        }
+      } catch (e){ console.error('Lookup failed', e); details.textContent = 'Network error'; info.style.display = 'block'; }
+    });
+  </script>
+</body>
+</html>

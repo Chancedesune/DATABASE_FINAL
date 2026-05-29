@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin — Add Program</title>
+  <link rel="stylesheet" href="admin-styles.css">
+</head>
+<body>
+    <header class="admin-header" role="banner">
+    <div class="header-inner">
+      <div class="logo" aria-hidden="true">U</div>
+      <div class="header-title">
+        <div class="main-title">Callister University Enrollment System</div>
+        <div class="subtitle">PROGRAM MANAGEMENT</div>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <h1>Add Program</h1>
+    <div class="nav">
+      <a href="student_add.html">Student</a>
+      <a href="enrollment_add.html">Enrollment</a>
+      <a href="program_add.html">Program</a>
+      <a href="subject_add.html">Subject</a>
+    </div>
+    <div class="options">
+      <button id="createBtn" class="btn small active">Create Program</button>
+      <button id="viewBtn" class="btn small">View Programs</button>
+    </div>
+
+    <section id="createSection">
+      <form id="programForm">
+          <label>Program Code</label>
+        <input name="programCode" id="programCode" type="text" placeholder="BSIT" pattern="[bB][sS][A-Za-z]{2}" required>
+
+        <label>Program Name</label>
+        <input name="programNameText" id="programNameText" type="text" placeholder="Bachelor's Degree in Information Technology" required>
+
+        <div class="row">
+          <button class="btn" type="submit">Save Program</button>
+        </div>
+      </form>
+      <div id="msg" class="msg"></div>
+    </section>
+
+    <section id="viewSection" style="display:none;">
+      <h2>Existing Programs</h2>
+      <ul id="programList"></ul>
+    </section>
+  </div>
+
+  <script>
+    document.getElementById('createBtn').addEventListener('click', ()=>{document.getElementById('createSection').style.display='block';document.getElementById('viewSection').style.display='none';document.getElementById('createBtn').classList.add('active');document.getElementById('viewBtn').classList.remove('active');});
+    document.getElementById('viewBtn').addEventListener('click', ()=>{document.getElementById('createSection').style.display='none';document.getElementById('viewSection').style.display='block';document.getElementById('createBtn').classList.remove('active');document.getElementById('viewBtn').classList.add('active');loadPrograms();});
+
+      document.getElementById('programForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target;
+      const code = f.programCode.value.trim().toUpperCase();
+      const nameText = f.programNameText.value.trim();
+      const data = {
+        programCode: code,
+        programName: nameText
+      };
+      try {
+
+        const res = await fetch('/programs', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(data)
+        });
+
+        const json = await res.json();
+        const msg = document.getElementById('msg');
+
+        if (res.ok) {
+          msg.textContent = 'Program saved.';
+          msg.className = 'msg success';
+          msg.style.display = 'block';
+          f.reset();
+        }
+
+        else {
+          msg.textContent = json && json.message
+            ? json.message
+            : 'Error saving program';
+          msg.className = 'msg error';
+          msg.style.display = 'block';
+        }
+      }
+
+      catch (err) {
+        const msg = document.getElementById('msg');
+        msg .textContent = 'Network error';
+        msg.className = 'msg error';
+        msg.style.display = 'block';
+      }
+
+    });
+
+    async function loadPrograms(){
+      try{
+        const res = await fetch('/programs');
+        const list = document.getElementById('programList');
+        list.innerHTML = '';
+        if(res.ok){
+          const programs = await res.json();
+          programs.forEach(p=>{
+            const li = document.createElement('li');
+            li.textContent = (p.programCode ? p.programCode + ' - ' : '') + p.programName;
+            list.appendChild(li);
+          });
+        } else {
+          list.textContent = 'Failed to load programs.';
+        }
+      } catch (err){
+        const list = document.getElementById('programList');
+        list.textContent = 'Network error';
+      }
+    }
+  </script>
+</body>
+</html>

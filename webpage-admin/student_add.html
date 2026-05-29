@@ -1,0 +1,199 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin — Add Student</title>
+  <link rel="stylesheet" href="admin-styles.css">
+</head>
+<body>
+  <header class="admin-header" role="banner">
+    <div class="header-inner">
+      <div class="logo" aria-hidden="true">U</div>
+      <div class="header-title">
+        <div class="main-title">Callister University Enrollment System</div>
+        <div class="subtitle">STUDENT MANAGEMENT</div>
+      </div>
+    </div>
+  </header>
+  <div class="container">
+    <h1>Find Student</h1>
+    <div class="nav">
+      <a href="student_add.html">Student</a>
+      <a href="enrollment_add.html">Enrollment</a>
+      <a href="program_add.html">Program</a>
+      <a href="subject_add.html">Subject</a>
+    </div>
+    <form id="lookupForm">
+      <label>Student ID</label>
+      <input
+        type="text"
+        name="studentId"
+        placeholder="2024-1001234"
+        pattern="2024-100[0-9]{4}"
+        required
+      >
+
+      <div class="row">
+        <button class="btn" type="submit">
+          Lookup Student
+        </button>
+      </div>
+    </form>
+
+    <div id="msg" class="msg"></div>
+
+    <section id="studentInfo" style="display:none;margin-top:1rem;">
+      <h2>Student Info</h2>
+      <p id="sName"></p>
+      <p id="sAge"></p>
+
+      <h3>Subjects</h3>
+      <div id="subjectManager">
+        <label>Filter by Program</label>
+        <select id="subProgFilter"><option value="">-- All programs --</option></select>
+        <label>Add Subject</label>
+        <select id="subToAdd"><option value="">-- Select subject --</option></select>
+        <button id="addSubBtn" class="btn" type="button">Add Subject</button>
+        <ul id="studentSubjects"></ul>
+      </div>
+      <div style="margin-top:12px">
+        <button id="deleteStudentBtn" class="btn" type="button" style="background:#c0392b">Delete Student</button>
+      </div>
+    </section>
+  </div>
+  <script>
+
+    document.getElementById('lookupForm')
+    .addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target;
+      const studentIdPattern = /^2024-100\d{4}$/;
+
+      const id = f.studentId.value.trim();
+      if (!studentIdPattern.test(id)) {
+        const msg = document.getElementById('msg');
+        msg.textContent = 'Student ID must follow format: 2024-100xxxx (e.g. 2024-1001234)';
+        msg.className = 'msg error';
+        msg.style.display = 'block';
+        return;
+      }
+
+      try {
+        // fetches student
+        const [sRes, pRes, subRes] = await Promise.all([
+          fetch(`/students/${encodeURIComponent(id)}`),
+          fetch('/programs'),
+          fetch('/subjects')
+        ]);
+
+        const msg = document.getElementById('msg');
+
+        const programs = pRes.ok ? await pRes.json() : [];
+        const subjects = subRes.ok ? await subRes.json() : [];
+
+        // build maps
+        const programMap = {};
+        programs.forEach(p => { if (p.code) programMap[p.code] = p.name || p.code; });
+        const subjectMap = {};
+        subjects.forEach(s => { if (s.code) subjectMap[s.code] = s.name || s.code; });
+
+        const json = sRes.ok ? await sRes.json() : await sRes.json();
+
+        if (sRes.ok) {
+          msg.style.display = 'none';
+          const info = document.getElementById('studentInfo');
+          document.getElementById('sName').textContent = `${json.student.firstName} ${json.student.middleName ? json.student.middleName + ' ' : ''}${json.student.lastName} (${json.student.studentId})`;
+          document.getElementById('sAge').textContent = `Age: ${json.student.age}`;
+          info.style.display = 'block';
+          // delete button
+          document.getElementById('deleteStudentBtn').addEventListener('click', async ()=>{
+            if(!confirm('Delete this student? This cannot be undone.')) return;
+            try{
+              const res = await fetch(`/students/${encodeURIComponent(json.student.studentId)}`, { method: 'DELETE' });
+              if(res.ok){ alert('Student deleted'); document.getElementById('studentInfo').style.display='none'; }
+              else {
+                let body;
+                try { body = await res.json(); }
+                catch { body = await res.text(); }
+                const msg = body && body.message ? body.message : (typeof body === 'string' ? body : 'Delete failed');
+                alert(msg);
+              }
+            } catch (e){
+              console.error('Delete request failed', e);
+              alert('Network error or server unreachable');
+            }
+          });
+          // prepare subject manager
+          const progFilter = document.getElementById('subProgFilter');
+          progFilter.innerHTML = '<option value="">-- All programs --</option>';
+          programs.forEach(p => { const code = (p.programCode||'').toString().toUpperCase(); const o = document.createElement('option'); o.value = code; o.textContent = code || p.programName; progFilter.appendChild(o); });
+
+          const subToAdd = document.getElementById('subToAdd');
+          function populateSubOptions(filter){
+            subToAdd.innerHTML = '<option value="">-- Select subject --</option>';
+            const filt = (filter || '').toString().toUpperCase().trim();
+            const filtSuffix = filt.slice(-2);
+            function subjProgramCode(s){
+              let sp = (s.programCode || '').toString().toUpperCase().trim();
+              if(!sp && s.subjectCode){
+                const mm = s.subjectCode.toString().toUpperCase().match(/^([A-Z]+)-/);
+                if(mm) sp = mm[1];
+              }
+              return sp;
+            }
+            const filtered = subjects.filter(s => {
+              if(!filt) return true;
+              const sp = subjProgramCode(s);
+              return sp === filt || sp === filtSuffix;
+            });
+            filtered.forEach(s=>{
+              const opt = document.createElement('option');
+              opt.value = (s.subjectCode||'').toString().toUpperCase();
+              opt.textContent = opt.value + ' — ' + (s.subjectName||'');
+              subToAdd.appendChild(opt);
+            });
+          }
+          populateSubOptions('');
+          progFilter.addEventListener('change', ()=> populateSubOptions(progFilter.value));
+
+          // render current student's subjects
+          const subjList = document.getElementById('studentSubjects');
+          function renderStudentSubjects(arr){ subjList.innerHTML = ''; (arr||[]).forEach(code=>{ const li = document.createElement('li'); li.textContent = code; const btn = document.createElement('button'); btn.type='button'; btn.textContent='Remove'; btn.style.marginLeft='8px'; btn.addEventListener('click', ()=>removeSubject(code)); li.appendChild(btn); subjList.appendChild(li); }); }
+          renderStudentSubjects(json.student.subjects || []);
+
+          document.getElementById('addSubBtn').addEventListener('click', async ()=>{
+            const selected = subToAdd.value; if(!selected) return;
+            const msgElem = document.getElementById('msg');
+            msgElem.style.display = 'none';
+            const current = (json.student.subjects || []).slice();
+            if(current.includes(selected)){
+              msgElem.textContent = 'this student is already enrolled in that program';
+              msgElem.className = 'msg error';
+              msgElem.style.display = 'block';
+              return;
+            }
+            current.push(selected);
+            const res = await fetch(`/students/${encodeURIComponent(json.student.studentId)}/subjects`, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ subjects: current }) });
+            if(res.ok){ const updated = await res.json(); json.student = updated.student; renderStudentSubjects(json.student.subjects || []); msgElem.textContent = 'Subject added.'; msgElem.className = 'msg success'; msgElem.style.display = 'block'; setTimeout(()=>{ msgElem.style.display='none'; }, 2000); }
+            else { alert('Failed to add subject'); }
+          });
+
+          async function removeSubject(code){ const current = (json.student.subjects || []).filter(c=>c!==code); const res = await fetch(`/students/${encodeURIComponent(json.student.studentId)}/subjects`, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ subjects: current }) }); if(res.ok){ const updated = await res.json(); json.student = updated.student; renderStudentSubjects(json.student.subjects || []); } else { alert('Failed to remove subject'); } }
+        } else {
+          // show friendly message for not found
+          msg.textContent = json && json.message ? json.message : 'This student does not exist in our records.';
+          msg.className = 'msg error';
+          msg.style.display = 'block';
+          document.getElementById('studentInfo').style.display = 'none';
+        }
+      } catch (err) {
+        const msg = document.getElementById('msg');
+        msg.textContent = 'Network error';
+        msg.className = 'msg error';
+        msg.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>
